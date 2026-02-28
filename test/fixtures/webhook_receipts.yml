@@ -1,0 +1,17 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  provider: MyString
+  event_type: MyString
+  external_id: MyString
+  idempotency_key: vapi-fixture-one
+  payload: {}
+  processed_at: 2026-02-28 19:57:41
+
+two:
+  provider: MyString
+  event_type: MyString
+  external_id: MyString
+  idempotency_key: vapi-fixture-two
+  payload: {}
+  processed_at: 2026-02-28 19:57:41

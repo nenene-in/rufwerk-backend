@@ -13,6 +13,10 @@ module Vapi
       post_json("/call", payload)
     end
 
+    def get_call(call_id)
+      get_json("/call/#{call_id}")
+    end
+
     private
 
     attr_reader :api_key, :base_url
@@ -26,6 +30,20 @@ module Vapi
       request["Content-Type"] = "application/json"
       request.body = JSON.generate(payload)
 
+      execute_request(uri, request)
+    end
+
+    def get_json(path)
+      raise ArgumentError, "missing VAPI_API_KEY" if api_key.blank?
+
+      uri = build_uri(path)
+      request = Net::HTTP::Get.new(uri)
+      request["Authorization"] = "Bearer #{api_key}"
+
+      execute_request(uri, request)
+    end
+
+    def execute_request(uri, request)
       response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https") do |http|
         http.request(request)
       end

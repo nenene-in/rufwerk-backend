@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_03_01_121600) do
+ActiveRecord::Schema[8.1].define(version: 2026_03_01_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -25,6 +25,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_03_01_121600) do
     t.jsonb "raw", default: {}, null: false
     t.datetime "started_at"
     t.string "status"
+    t.jsonb "structured_output", default: {}, null: false
     t.bigint "task_id"
     t.text "transcript_text"
     t.datetime "updated_at", null: false

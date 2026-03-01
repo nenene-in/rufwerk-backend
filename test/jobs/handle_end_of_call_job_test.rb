@@ -55,6 +55,28 @@ class HandleEndOfCallJobTest < ActiveJob::TestCase
     assert_equal "ended", interaction.status
   end
 
+  test "stores customer number from webhook payload in interaction raw snapshot" do
+    payload = fixture_json("end_of_call_report_with_structured_data.json")
+    payload["message"]["customer"] = { "number" => "+14155551234" }
+    payload["message"]["phoneNumber"] = { "number" => "+14155550000" }
+    payload["message"]["call"]["customer"] = { "number" => "+14155557777" }
+
+    receipt = WebhookReceipt.create!(
+      provider: "vapi",
+      event_type: "end-of-call-report",
+      external_id: "call_end_001",
+      idempotency_key: "vapi:test:handle:customer-number:1",
+      payload: payload
+    )
+
+    HandleEndOfCallJob.perform_now(receipt.id)
+
+    interaction = Interaction.find_by!(channel: "voice", external_id: "call_end_001")
+    assert_equal "+14155551234", interaction.raw.dig("message", "customer_number")
+    assert_equal "+14155550000", interaction.raw.dig("message", "phone_number")
+    assert_equal "+14155557777", interaction.raw.dig("call", "customer_number")
+  end
+
   test "returns early when receipt already processed" do
     receipt = create_receipt("end_of_call_report_with_structured_data.json", "vapi:test:handle:already:1")
     receipt.update!(processed_at: Time.current)

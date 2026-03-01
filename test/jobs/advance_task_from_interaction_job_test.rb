@@ -148,4 +148,37 @@ class AdvanceTaskFromInteractionJobTest < ActiveJob::TestCase
     assert_equal "AWAITING_USER", task.state
     assert_equal "consent_check", task.reason
   end
+
+  test "hydrates caller_number from interaction raw customer number" do
+    task = Task.create!(state: "INTAKE", context: {}, pending_fields: [])
+    interaction = Interaction.create!(
+      task: task,
+      channel: "voice",
+      external_id: "call_advance_006",
+      direction: "inbound",
+      ended_at: Time.current,
+      transcript_text: "caller provided booking details",
+      raw: {
+        "message" => { "customer_number" => "+14155551234" },
+        "call" => { "customer_number" => "+14155559999" }
+      },
+      structured_output: {
+        "task_type" => "booking",
+        "institution_selection_method" => "known",
+        "first_name" => "Peter",
+        "last_name" => "England",
+        "institution_name" => "Mr. Wash",
+        "institution_contact" => "+49301234567",
+        "task_summary" => "Book a wash",
+        "desired_outcome" => "Confirmed appointment",
+        "booking_service_type" => "full wash",
+        "booking_item" => "BMW i3",
+        "preferred_slots" => ["Tuesday 18:00", "Wednesday 18:00"]
+      }
+    )
+
+    AdvanceTaskFromInteractionJob.perform_now(interaction.id)
+
+    assert_equal "+14155551234", task.reload.context["caller_number"]
+  end
 end

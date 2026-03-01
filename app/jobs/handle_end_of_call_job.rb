@@ -126,7 +126,9 @@ class HandleEndOfCallJob < ApplicationJob
         type: message["type"],
         status: message["status"],
         ended_reason: first_present(message["endedReason"], message["ended_reason"]),
-        timestamp: message["timestamp"]
+        timestamp: message["timestamp"],
+        customer_number: message.dig("customer", "number"),
+        phone_number: message.dig("phoneNumber", "number")
       },
       call: {
         id: call["id"],
@@ -136,6 +138,8 @@ class HandleEndOfCallJob < ApplicationJob
         mode: call["mode"],
         direction: call["direction"],
         status: call["status"],
+        customer_number: call.dig("customer", "number"),
+        phone_number: call.dig("phoneNumber", "number"),
         metadata: hash_or_empty(call["metadata"])
       },
       artifact: {

@@ -56,6 +56,7 @@ class AdvanceTaskFromInteractionJob < ApplicationJob
 
   def hydrate_task_metadata(task, interaction, structured)
     context = task.context.is_a?(Hash) ? task.context.deep_dup : {}
+    raw = interaction.raw.is_a?(Hash) ? interaction.raw : {}
     context["last_interaction_external_id"] = interaction.external_id
     context["last_interaction_at"] = (interaction.ended_at || Time.current).utc.iso8601
     context["last_transcript_excerpt"] = interaction.transcript_text.to_s.truncate(500)
@@ -65,6 +66,15 @@ class AdvanceTaskFromInteractionJob < ApplicationJob
         value = structured[field]
         context[field] = value if value.present?
       end
+
+      # Prefer the caller's customer number from Vapi payload for user callbacks.
+      caller_number = first_present(
+        raw.dig("message", "customer_number"),
+        raw.dig("call", "customer_number"),
+        raw.dig("message", "phone_number"),
+        raw.dig("call", "phone_number")
+      )
+      context["caller_number"] = caller_number if caller_number.present?
     end
 
     if negotiation_interaction?(interaction) && structured["outcome"].present?
@@ -177,6 +187,10 @@ class AdvanceTaskFromInteractionJob < ApplicationJob
 
   def negotiation_interaction?(interaction)
     interaction.mode.to_s == "negotiator" || interaction.direction.to_s == "outbound"
+  end
+
+  def first_present(*values)
+    values.find(&:present?)
   end
 
   def schedule_retry_or_pause(task, policy_name)

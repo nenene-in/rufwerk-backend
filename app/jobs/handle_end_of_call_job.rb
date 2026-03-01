@@ -13,8 +13,13 @@ class HandleEndOfCallJob < ApplicationJob
     raise ArgumentError, "missing call_id for webhook_receipt_id=#{receipt.id}" if call_id.blank?
 
     messages = extract_openai_messages(message, payload)
-    started_at = parse_iso8601(call["createdAt"])
-    ended_at = parse_epoch_ms(message["timestamp"]) || parse_iso8601(call["updatedAt"])
+    started_at = parse_iso8601(message["startedAt"]) ||
+                 parse_iso8601(call["startedAt"]) ||
+                 parse_iso8601(call["createdAt"])
+    ended_at = parse_iso8601(message["endedAt"]) ||
+               parse_iso8601(call["endedAt"]) ||
+               parse_epoch_ms(message["timestamp"]) ||
+               parse_iso8601(call["updatedAt"])
     structured_output = extract_structured_output(message, call)
     status = extract_status(message, call)
 

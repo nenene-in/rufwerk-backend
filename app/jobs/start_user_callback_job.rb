@@ -93,7 +93,6 @@ class StartUserCallbackJob < ApplicationJob
     context["user_contact"] ||
       context["user_phone"] ||
       context["customer_phone"] ||
-      context["phone_number"] ||
       context["caller_number"]
   end
 

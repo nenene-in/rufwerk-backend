@@ -70,9 +70,7 @@ class AdvanceTaskFromInteractionJob < ApplicationJob
       # Prefer the caller's customer number from Vapi payload for user callbacks.
       caller_number = first_present(
         raw.dig("message", "customer_number"),
-        raw.dig("call", "customer_number"),
-        raw.dig("message", "phone_number"),
-        raw.dig("call", "phone_number")
+        raw.dig("call", "customer_number")
       )
       context["caller_number"] = caller_number if caller_number.present?
     end

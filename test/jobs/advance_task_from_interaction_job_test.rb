@@ -181,4 +181,37 @@ class AdvanceTaskFromInteractionJobTest < ActiveJob::TestCase
 
     assert_equal "+14155551234", task.reload.context["caller_number"]
   end
+
+  test "does not hydrate caller_number from raw phone_number alone" do
+    task = Task.create!(state: "INTAKE", context: {}, pending_fields: [])
+    interaction = Interaction.create!(
+      task: task,
+      channel: "voice",
+      external_id: "call_advance_007",
+      direction: "inbound",
+      ended_at: Time.current,
+      transcript_text: "caller provided booking details",
+      raw: {
+        "message" => { "phone_number" => "+14155550000" },
+        "call" => {}
+      },
+      structured_output: {
+        "task_type" => "booking",
+        "institution_selection_method" => "known",
+        "first_name" => "Peter",
+        "last_name" => "England",
+        "institution_name" => "Mr. Wash",
+        "institution_contact" => "+49301234567",
+        "task_summary" => "Book a wash",
+        "desired_outcome" => "Confirmed appointment",
+        "booking_service_type" => "full wash",
+        "booking_item" => "BMW i3",
+        "preferred_slots" => ["Tuesday 18:00", "Wednesday 18:00"]
+      }
+    )
+
+    AdvanceTaskFromInteractionJob.perform_now(interaction.id)
+
+    assert_nil task.reload.context["caller_number"]
+  end
 end

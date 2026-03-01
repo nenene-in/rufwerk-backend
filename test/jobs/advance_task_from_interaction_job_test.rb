@@ -20,6 +20,7 @@ class AdvanceTaskFromInteractionJobTest < ActiveJob::TestCase
         "first_name" => "Peter",
         "last_name" => "England",
         "institution_name" => "Mr. Wash",
+        "institution_contact" => "+49301234567",
         "task_summary" => "Book a wash",
         "desired_outcome" => "Confirmed appointment",
         "booking_service_type" => "full wash",
@@ -57,7 +58,9 @@ class AdvanceTaskFromInteractionJobTest < ActiveJob::TestCase
       }
     )
 
-    AdvanceTaskFromInteractionJob.perform_now(interaction.id)
+    assert_enqueued_with(job: StartUserCallbackJob, args: [task.id, { purpose: "user_input_required" }]) do
+      AdvanceTaskFromInteractionJob.perform_now(interaction.id)
+    end
 
     task.reload
     assert_equal "AWAITING_USER", task.state
@@ -81,7 +84,9 @@ class AdvanceTaskFromInteractionJobTest < ActiveJob::TestCase
       }
     )
 
-    AdvanceTaskFromInteractionJob.perform_now(interaction.id)
+    assert_enqueued_with(job: StartUserCallbackJob, args: [task.id, { purpose: "final_update_success" }]) do
+      AdvanceTaskFromInteractionJob.perform_now(interaction.id)
+    end
 
     task.reload
     assert_equal "DONE", task.state
@@ -113,5 +118,34 @@ class AdvanceTaskFromInteractionJobTest < ActiveJob::TestCase
     assert_equal "busy", task.retry_policy
     assert_equal 1, task.retry_count
     assert task.next_attempt_at.present?
+  end
+
+  test "moves negotiating task to awaiting_user for consent refusal and enqueues callback" do
+    task = Task.create!(state: "NEGOTIATING", task_type: "contract", context: {}, pending_fields: [])
+    interaction = Interaction.create!(
+      task: task,
+      channel: "voice",
+      external_id: "call_advance_005",
+      direction: "outbound",
+      mode: "negotiator",
+      ended_at: Time.current,
+      transcript_text: "consent refused",
+      structured_output: {
+        "outcome" => "consent_refused",
+        "outcome_summary" => "Institution refused AI",
+        "consent_to_ai_given" => false,
+        "institution_sentiment" => "resistant",
+        "escalation_required" => false,
+        "escalation_level" => "none"
+      }
+    )
+
+    assert_enqueued_with(job: StartUserCallbackJob, args: [task.id, { purpose: "user_input_required" }]) do
+      AdvanceTaskFromInteractionJob.perform_now(interaction.id)
+    end
+
+    task.reload
+    assert_equal "AWAITING_USER", task.state
+    assert_equal "consent_check", task.reason
   end
 end

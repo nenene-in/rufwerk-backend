@@ -228,6 +228,7 @@ class AdvanceTaskFromInteractionJob < ApplicationJob
       next_attempt_at: nil,
       retry_policy: nil
     )
+    StartUserCallbackJob.perform_later(task.id, purpose: "user_input_required")
   end
 
   def transition_done(task, subtype)
@@ -240,6 +241,7 @@ class AdvanceTaskFromInteractionJob < ApplicationJob
       next_attempt_at: nil,
       retry_policy: nil
     )
+    StartUserCallbackJob.perform_later(task.id, purpose: "final_update_success")
   end
 
   def transition_failed(task, subtype)
@@ -252,5 +254,8 @@ class AdvanceTaskFromInteractionJob < ApplicationJob
       next_attempt_at: nil,
       retry_policy: nil
     )
+    return if subtype == "user_abandoned"
+
+    StartUserCallbackJob.perform_later(task.id, purpose: "final_update_failure")
   end
 end

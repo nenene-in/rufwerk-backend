@@ -108,7 +108,7 @@ class AdvanceTaskFromInteractionJob < ApplicationJob
   end
 
   def advance_from_negotiating(task, interaction, structured)
-    case negotiation_kind(structured)
+    case negotiation_outcome(structured)
     when :success
       transition_done(task, "success")
     when :decision_required
@@ -156,7 +156,7 @@ class AdvanceTaskFromInteractionJob < ApplicationJob
   end
 
   # Maps the structured output `outcome` string to a symbol used by the state machine.
-  def negotiation_kind(structured)
+  def negotiation_outcome(structured)
     case structured["outcome"]
     when "success"            then :success
     when "partial"            then :decision_required

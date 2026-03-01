@@ -53,6 +53,9 @@ class StartUserCallbackJob < ApplicationJob
   end
 
   def callback_fingerprint(task, explicit_purpose)
+    # Idempotency key for callback attempts within the same task state.
+    # If any user-visible intent changes (purpose/question/reason/subtype), this
+    # changes and allows one fresh callback attempt.
     [
       callback_purpose(task, explicit_purpose),
       task.state,

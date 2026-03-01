@@ -76,6 +76,8 @@ class HandleEndOfCallJob < ApplicationJob
   end
 
   def extract_structured_output(message, call)
+    # Vapi has shipped structured output in multiple locations across payload
+    # variants/SDK versions; probe top-level message first, then call snapshots.
     structured = message.dig("analysis", "structuredData") ||
                  message.dig("analysis", "structuredDataMulti") ||
                  message.dig("call", "analysis", "structuredData") ||

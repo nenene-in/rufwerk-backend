@@ -94,6 +94,10 @@ class AdvanceTaskFromInteractionJob < ApplicationJob
   def advance_from_intake(task, structured)
     context = task.context.is_a?(Hash) ? task.context : {}
 
+    # TODO(hackathon): replace this guard with a real recommendation step that
+    # uses institution_search_criteria and then hydrates institution details.
+    # Until then, recommendation_needed is treated as "user must provide
+    # concrete institution details before negotiation can start".
     if context["institution_selection_method"] == "recommendation_needed"
       transition_awaiting_user(
         task,

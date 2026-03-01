@@ -5,6 +5,9 @@ class Webhooks::VapiController < ActionController::API
     payload = parse_payload
     event_type = payload.dig("message", "type") || payload["type"] || "unknown"
 
+    # Keep receipts/debugging focused on the payload we actually process today.
+    # TODO(hackathon): persist selected non-terminal events once we add
+    # mid-call orchestration and richer observability.
     if event_type != "end-of-call-report"
       Rails.logger.info("[vapi_webhook] request_id=#{request.request_id} ignored_event_type=#{event_type}")
       render json: { received: true, ignored: true }, status: :ok

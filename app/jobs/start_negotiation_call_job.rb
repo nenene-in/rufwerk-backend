@@ -50,6 +50,8 @@ class StartNegotiationCallJob < ApplicationJob
   def build_key_details(task_type, ctx)
     case task_type.to_s
     when "booking"
+      # TODO(hackathon): when recommendation flow exists, include
+      # institution_search_criteria-driven recommendation context here.
       parts = []
       parts << "Service: #{ctx['booking_service_type']}" if ctx["booking_service_type"].present?
       parts << "Item: #{ctx['booking_item']}" if ctx["booking_item"].present?

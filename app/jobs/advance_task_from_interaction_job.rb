@@ -2,26 +2,36 @@ class AdvanceTaskFromInteractionJob < ApplicationJob
   queue_as :default
 
   RETRY_RULES = {
-    "voicemail" => { max_attempts: 3, interval: 15.minutes },
-    "busy" => { max_attempts: 5, interval: 5.minutes },
-    "no_answer" => { max_attempts: 3, interval: 30.minutes },
+    "voicemail"          => { max_attempts: 3, interval: 15.minutes },
+    "busy"               => { max_attempts: 5, interval: 5.minutes },
+    "no_answer"          => { max_attempts: 3, interval: 30.minutes },
     "callback_scheduled" => { max_attempts: 3, interval: 30.minutes }
   }.freeze
+
+  # Fields from the intake structured output that are written into task.context.
+  INTAKE_FIELDS = %w[
+    first_name last_name city institution_selection_method
+    institution_name institution_contact institution_search_criteria
+    task_summary desired_outcome booking_service_type booking_item
+    preferred_slots is_existing_customer confirmation_preference
+    property_address issue_description issue_duration prior_contact_attempts
+    desired_resolution additional_context
+  ].freeze
 
   def perform(interaction_id)
     interaction = Interaction.find(interaction_id)
     task = resolve_task(interaction)
-    outcome = TaskPolicies::OutcomeClassifier.classify(interaction: interaction, task: task)
+    structured = interaction.structured_output.is_a?(Hash) ? interaction.structured_output : {}
     previous_last_activity_at = task.last_activity_at
 
     task.with_lock do
-      hydrate_task_metadata(task, interaction, outcome)
+      hydrate_task_metadata(task, interaction, structured)
 
       case task.state
       when "INTAKE"
-        advance_from_intake(task, outcome)
+        advance_from_intake(task, structured)
       when "NEGOTIATING"
-        advance_from_negotiating(task, interaction, outcome)
+        advance_from_negotiating(task, interaction, structured)
       when "AWAITING_USER"
         advance_from_awaiting_user(task, interaction, previous_last_activity_at)
       else
@@ -44,20 +54,43 @@ class AdvanceTaskFromInteractionJob < ApplicationJob
     task
   end
 
-  def hydrate_task_metadata(task, interaction, outcome)
+  def hydrate_task_metadata(task, interaction, structured)
     context = task.context.is_a?(Hash) ? task.context.deep_dup : {}
     context["last_interaction_external_id"] = interaction.external_id
     context["last_interaction_at"] = (interaction.ended_at || Time.current).utc.iso8601
     context["last_transcript_excerpt"] = interaction.transcript_text.to_s.truncate(500)
 
-    task.task_type ||= outcome[:task_type]
+    if intake_interaction?(interaction)
+      INTAKE_FIELDS.each do |field|
+        value = structured[field]
+        context[field] = value if value.present?
+      end
+    end
+
+    if negotiation_interaction?(interaction) && structured["outcome"].present?
+      context["last_negotiation_outcome"] = structured.slice(
+        "outcome", "outcome_summary", "agreed_details", "consent_to_ai_given",
+        "institution_sentiment", "escalation_required", "escalation_level",
+        "institution_asked_for_missing_info", "missing_info_description",
+        "next_steps_for_customer", "callback_scheduled_at"
+      )
+    end
+
+    task.task_type ||= structured["task_type"]
     task.context = context
     task.last_activity_at = interaction.ended_at || Time.current
   end
 
-  def advance_from_intake(task, outcome)
-    if outcome[:kind] == :task_impossible
-      transition_failed(task, "task_impossible")
+  def advance_from_intake(task, structured)
+    context = task.context.is_a?(Hash) ? task.context : {}
+
+    if context["institution_selection_method"] == "recommendation_needed"
+      transition_awaiting_user(
+        task,
+        reason: "missing_intake_info",
+        pending_fields: %w[institution_name institution_contact],
+        question: "Institution search is not yet available. Please provide the institution name and contact number."
+      )
       return
     end
 
@@ -74,8 +107,8 @@ class AdvanceTaskFromInteractionJob < ApplicationJob
     end
   end
 
-  def advance_from_negotiating(task, interaction, outcome)
-    case outcome[:kind]
+  def advance_from_negotiating(task, interaction, structured)
+    case negotiation_outcome(structured)
     when :success
       transition_done(task, "success")
     when :decision_required
@@ -97,21 +130,7 @@ class AdvanceTaskFromInteractionJob < ApplicationJob
     when :callback_scheduled
       schedule_retry_or_pause(task, "callback_scheduled")
     else
-      if interaction.direction.to_s == "inbound"
-        missing_fields = TaskPolicies::Completeness.missing_fields(task)
-        if missing_fields.empty?
-          transition_negotiating(task)
-        else
-          transition_awaiting_user(
-            task,
-            reason: "missing_intake_info",
-            pending_fields: missing_fields,
-            question: "I still need: #{missing_fields.join(', ')}."
-          )
-        end
-      else
-        transition_awaiting_user(task, reason: "decision_required", question: "I need your guidance before I can continue.")
-      end
+      transition_awaiting_user(task, reason: "decision_required", question: "I need your guidance before I can continue.")
     end
   end
 
@@ -121,7 +140,7 @@ class AdvanceTaskFromInteractionJob < ApplicationJob
       return
     end
 
-    return unless interaction.direction.to_s == "inbound"
+    return unless intake_interaction?(interaction)
 
     missing_fields = TaskPolicies::Completeness.missing_fields(task)
     if missing_fields.empty?
@@ -134,6 +153,30 @@ class AdvanceTaskFromInteractionJob < ApplicationJob
         question: "I still need: #{missing_fields.join(', ')}."
       )
     end
+  end
+
+  # Maps the structured output `outcome` string to a symbol used by the state machine.
+  def negotiation_outcome(structured)
+    case structured["outcome"]
+    when "success"            then :success
+    when "partial"            then :decision_required
+    when "voicemail"          then :voicemail
+    when "busy"               then :busy
+    when "no_answer"          then :no_answer
+    when "callback_scheduled" then :callback_scheduled
+    when "consent_refused"    then :consent_refused
+    when "institution_closed" then :institution_closed
+    when "failed"             then :task_impossible
+    else                           :uncertain
+    end
+  end
+
+  def intake_interaction?(interaction)
+    interaction.direction.to_s == "inbound"
+  end
+
+  def negotiation_interaction?(interaction)
+    interaction.mode.to_s == "negotiator" || interaction.direction.to_s == "outbound"
   end
 
   def schedule_retry_or_pause(task, policy_name)

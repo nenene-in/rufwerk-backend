@@ -1,20 +1,25 @@
 module TaskPolicies
   class Completeness
     REQUIRED_FIELDS = {
-      "booking" => %w[institution_name institution_contact customer_name desired_time_options],
-      "repair" => %w[institution_name institution_contact issue_description desired_outcome],
-      "cancel" => %w[institution_name institution_contact reference_number],
-      "info" => %w[institution_name institution_contact specific_question],
-      "dispute" => %w[institution_name institution_contact situation_summary desired_outcome]
+      "booking" => %w[
+        first_name last_name institution_name task_summary desired_outcome
+        booking_service_type booking_item preferred_slots
+      ],
+      "contract" => %w[
+        first_name last_name institution_name task_summary desired_outcome
+        property_address issue_description
+      ]
     }.freeze
-    DEFAULT_REQUIRED_FIELDS = %w[institution_name institution_contact key_details desired_outcome].freeze
+
+    DEFAULT_REQUIRED_FIELDS = %w[
+      first_name last_name institution_name task_summary desired_outcome
+    ].freeze
 
     class << self
       def missing_fields(task)
         context = normalized_context(task.context)
         required_fields_for(task.task_type).reject do |field|
-          value = context[field]
-          present_value?(value)
+          present_value?(context[field])
         end
       end
 
@@ -30,11 +35,7 @@ module TaskPolicies
 
       def normalized_context(context)
         raw = context.is_a?(Hash) ? context : {}
-        normalized = {}
-
-        raw.each do |key, value|
-          normalized[key.to_s] = value
-        end
+        normalized = raw.transform_keys(&:to_s)
 
         alias_pairs.each do |canonical, aliases|
           aliases.each do |alias_key|
@@ -49,16 +50,18 @@ module TaskPolicies
 
       def alias_pairs
         {
-          "institution_name" => %w[institutionName provider_name],
-          "institution_contact" => %w[institutionContact provider_contact],
-          "customer_name" => %w[customerName user_name],
-          "desired_time_options" => %w[preferred_time_options preferredDates preferred_dates],
-          "issue_description" => %w[issueDescription issue],
-          "desired_outcome" => %w[desiredOutcome target_outcome],
-          "reference_number" => %w[referenceNumber booking_reference],
-          "specific_question" => %w[specificQuestion question],
-          "situation_summary" => %w[situationSummary summary],
-          "key_details" => %w[keyDetails details]
+          "first_name"           => %w[firstName customer_first_name],
+          "last_name"            => %w[lastName customer_last_name],
+          "institution_name"     => %w[institutionName provider_name],
+          "institution_contact"  => %w[institutionContact provider_contact],
+          "task_summary"         => %w[taskSummary summary],
+          "desired_outcome"      => %w[desiredOutcome target_outcome],
+          "booking_service_type" => %w[bookingServiceType service_type],
+          "booking_item"         => %w[bookingItem item],
+          "preferred_slots"      => %w[preferredSlots preferred_dates desired_time_options],
+          "property_address"     => %w[propertyAddress address],
+          "issue_description"    => %w[issueDescription issue],
+          "issue_duration"       => %w[issueDuration duration]
         }
       end
 
@@ -68,12 +71,10 @@ module TaskPolicies
 
       def present_value?(value)
         case value
-        when String
-          value.strip.present?
-        when Array, Hash
-          value.present?
-        else
-          value.present?
+        when String then value.strip.present?
+        when Array  then value.present?
+        when Hash   then value.present?
+        else             value.present?
         end
       end
     end

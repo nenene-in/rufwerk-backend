@@ -7,7 +7,7 @@ class HandleEndOfCallJob < ApplicationJob
 
     payload = hash_or_empty(receipt.payload)
     message = extract_message(payload)
-    call = hash_or_empty(message["call"]) # Vapi usually nests this under message.call
+    call = hash_or_empty(message["call"])
 
     call_id = call["id"].presence || message["callId"].presence || payload["callId"].presence || receipt.external_id
     raise ArgumentError, "missing call_id for webhook_receipt_id=#{receipt.id}" if call_id.blank?
@@ -15,19 +15,24 @@ class HandleEndOfCallJob < ApplicationJob
     messages = extract_openai_messages(message, payload)
     started_at = parse_iso8601(call["createdAt"])
     ended_at = parse_epoch_ms(message["timestamp"]) || parse_iso8601(call["updatedAt"])
+    structured_output = extract_structured_output(message, call)
 
-    interaction = upsert_interaction(call_id, message, call, messages, started_at, ended_at)
+    interaction = upsert_interaction(call_id, message, call, messages, started_at, ended_at, structured_output)
 
     receipt.update!(processed_at: Time.current)
-    AdvanceTaskFromInteractionJob.perform_later(interaction.id)
+
+    if interaction.structured_output.present?
+      AdvanceTaskFromInteractionJob.perform_later(interaction.id)
+    else
+      FetchStructuredOutputJob.set(wait: 10.seconds).perform_later(interaction.id)
+    end
   rescue ActiveRecord::RecordNotUnique
-    # Parallel retries may race on (channel, external_id) in rare cases.
     raise
   end
 
   private
 
-  def upsert_interaction(call_id, message, call, messages, started_at, ended_at)
+  def upsert_interaction(call_id, message, call, messages, started_at, ended_at, structured_output)
     interaction = Interaction.find_or_initialize_by(channel: "voice", external_id: call_id)
     interaction.assign_attributes(
       mode: first_present(
@@ -45,7 +50,8 @@ class HandleEndOfCallJob < ApplicationJob
       ended_at: ended_at,
       openai_messages: messages,
       transcript_text: build_transcript_text(messages),
-      raw: build_raw_snapshot(message, call, messages)
+      raw: build_raw_snapshot(message, call, messages),
+      structured_output: structured_output || {}
     )
     interaction.save!
     interaction
@@ -66,6 +72,14 @@ class HandleEndOfCallJob < ApplicationJob
     messages.filter_map do |entry|
       entry.is_a?(Hash) ? entry : nil
     end
+  end
+
+  def extract_structured_output(message, call)
+    structured = message.dig("call", "analysis", "structuredData") ||
+                 message.dig("call", "analysis", "structuredDataMulti") ||
+                 call.dig("analysis", "structuredData") ||
+                 call.dig("analysis", "structuredDataMulti")
+    structured.is_a?(Hash) ? structured : nil
   end
 
   def build_transcript_text(messages)

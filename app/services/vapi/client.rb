@@ -4,7 +4,7 @@ require "json"
 
 module Vapi
   class Client
-    def initialize(api_key: ENV["VAPI_API_KEY"], base_url: ENV.fetch("VAPI_BASE_URL", "https://api.vapi.ai"))
+    def initialize(api_key: Vapi::Settings.api_key, base_url: Vapi::Settings.base_url)
       @api_key = api_key
       @base_url = base_url
     end

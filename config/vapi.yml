@@ -1,0 +1,12 @@
+shared:
+  api_key: <%= ENV["VAPI_API_KEY"] %>
+  base_url: <%= ENV.fetch("VAPI_BASE_URL", "https://api.vapi.ai") %>
+  webhook_secret: <%= ENV["VAPI_WEBHOOK_SECRET"] %>
+  assistant_id: <%= ENV["VAPI_ASSISTANT_ID"] %>
+  negotiator_assistant_id: <%= ENV["VAPI_NEGOTIATOR_ASSISTANT_ID"] %>
+  callback_assistant_id: <%= ENV["VAPI_CALLBACK_ASSISTANT_ID"] %>
+  phone_number_id: <%= ENV["VAPI_PHONE_NUMBER_ID"] %>
+
+development: {}
+test: {}
+production: {}

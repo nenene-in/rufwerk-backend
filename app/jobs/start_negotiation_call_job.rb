@@ -5,7 +5,7 @@ class StartNegotiationCallJob < ApplicationJob
     task = Task.find(task_id)
     return unless task.negotiating?
 
-    assistant_id = ENV["VAPI_NEGOTIATOR_ASSISTANT_ID"].presence || ENV["VAPI_ASSISTANT_ID"].presence
+    assistant_id = Vapi::Settings.negotiator_assistant_id
     raise ArgumentError, "missing VAPI_NEGOTIATOR_ASSISTANT_ID" if assistant_id.blank?
 
     payload = {
@@ -82,7 +82,7 @@ class StartNegotiationCallJob < ApplicationJob
   end
 
   def add_pstn_fields_if_available(payload, task)
-    phone_number_id = ENV["VAPI_PHONE_NUMBER_ID"].presence
+    phone_number_id = Vapi::Settings.phone_number_id
     institution_contact = task.context.to_h["institution_contact"] || task.context.to_h["institutionContact"]
     return if phone_number_id.blank? || institution_contact.blank?
 

@@ -58,7 +58,7 @@ class Webhooks::VapiController < ActionController::API
   end
 
   def verify_vapi_request!
-    expected_secret = ENV["VAPI_WEBHOOK_SECRET"].to_s
+    expected_secret = Vapi::Settings.webhook_secret.to_s
     return if expected_secret.blank?
 
     provided_secrets = [

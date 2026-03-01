@@ -4,6 +4,13 @@ class Webhooks::VapiController < ActionController::API
   def create
     payload = parse_payload
     event_type = payload.dig("message", "type") || payload["type"] || "unknown"
+
+    if event_type != "end-of-call-report"
+      Rails.logger.info("[vapi_webhook] request_id=#{request.request_id} ignored_event_type=#{event_type}")
+      render json: { received: true, ignored: true }, status: :ok
+      return
+    end
+
     external_id = payload.dig("message", "call", "id") || payload.dig("call", "id") || payload["callId"]
     idempotency_key = compute_idempotency_key(payload, event_type, external_id)
 

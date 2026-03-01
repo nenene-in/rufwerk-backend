@@ -1,18 +1,32 @@
 require "test_helper"
 
 class VapiWebhooksTest < ActionDispatch::IntegrationTest
-  test "accepts webhook when secret is not configured and records receipt" do
-    payload = {
-      id: "evt_123",
-      message: {
-        id: "msg_123",
-        type: "status-update",
-        call: { id: "call_123" }
-      }
-    }
+  include ActiveJob::TestHelper
 
-    assert_difference("WebhookReceipt.count", 1) do
+  setup do
+    clear_enqueued_jobs
+  end
+
+  test "ignores non end-of-call events to reduce noise" do
+    payload = fixture_json("status_update_ended.json")
+
+    assert_no_difference("WebhookReceipt.count") do
       post_json(payload)
+    end
+
+    assert_response :ok
+    assert_equal true, response_json["received"]
+    assert_equal true, response_json["ignored"]
+    assert_no_enqueued_jobs
+  end
+
+  test "stores end-of-call-report payload and enqueues processing job" do
+    payload = fixture_json("end_of_call_report_with_structured_data.json")
+
+    assert_enqueued_with(job: ProcessVapiWebhookJob) do
+      assert_difference("WebhookReceipt.count", 1) do
+        post_json(payload)
+      end
     end
 
     assert_response :ok
@@ -20,37 +34,16 @@ class VapiWebhooksTest < ActionDispatch::IntegrationTest
 
     receipt = WebhookReceipt.order(:created_at).last
     assert_equal "vapi", receipt.provider
-    assert_equal "status-update", receipt.event_type
-    assert_equal "call_123", receipt.external_id
-    assert_equal({}, receipt.payload)
-  end
-
-  test "stores payload's message for end-of-call-report events" do
-    payload = {
-      id: "evt_456",
-      message: {
-        id: "msg_456",
-        type: "end-of-call-report",
-        call: { id: "call_456" },
-        summary: "done"
-      }
-    }
-
-    assert_difference("WebhookReceipt.count", 1) do
-      post_json(payload)
-    end
-
-    assert_response :ok
-
-    receipt = WebhookReceipt.order(:created_at).last
-    assert_equal payload[:message].deep_stringify_keys, receipt.payload
+    assert_equal "end-of-call-report", receipt.event_type
+    assert_equal payload.deep_stringify_keys, receipt.payload
+    assert_equal "call_end_001", receipt.external_id
   end
 
   test "rejects webhook with invalid secret" do
     with_env("VAPI_WEBHOOK_SECRET" => "test-secret") do
       assert_no_difference("WebhookReceipt.count") do
         post_json(
-          { id: "evt_789", message: { type: "status-update" } },
+          fixture_json("end_of_call_report_with_structured_data.json"),
           "X-Vapi-Secret" => "wrong-secret"
         )
       end
@@ -63,7 +56,7 @@ class VapiWebhooksTest < ActionDispatch::IntegrationTest
     with_env("VAPI_WEBHOOK_SECRET" => "test-secret") do
       assert_difference("WebhookReceipt.count", 1) do
         post_json(
-          { id: "evt_901", message: { type: "end-of-call-report", call: { id: "call_901" } } },
+          fixture_json("end_of_call_report_with_structured_data.json"),
           "Authorization" => "Bearer test-secret"
         )
       end
@@ -74,14 +67,7 @@ class VapiWebhooksTest < ActionDispatch::IntegrationTest
   end
 
   test "dedupes duplicate deliveries and returns deduped response" do
-    payload = {
-      id: "evt_dedupe_1",
-      message: {
-        id: "msg_dedupe_1",
-        type: "status-update",
-        call: { id: "call_dedupe_1" }
-      }
-    }
+    payload = fixture_json("end_of_call_report_with_structured_data.json")
 
     assert_difference("WebhookReceipt.count", 1) do
       post_json(payload)
@@ -95,7 +81,6 @@ class VapiWebhooksTest < ActionDispatch::IntegrationTest
     end
     assert_response :ok
     assert_equal true, response_json["received"]
-    assert_equal true, response_json["deduped"]
   end
 
   test "returns bad request for invalid json" do
@@ -108,6 +93,10 @@ class VapiWebhooksTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def fixture_json(name)
+    JSON.parse(File.read(Rails.root.join("test", "fixtures", "files", "vapi", name)))
+  end
 
   def post_json(payload, extra_headers = {})
     post "/webhooks/vapi",

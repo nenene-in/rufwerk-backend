@@ -1,0 +1,48 @@
+{
+  "message": {
+    "type": "end-of-call-report",
+    "endedReason": "customer-ended-call",
+    "timestamp": 1772388000000,
+    "startedAt": "2026-03-01T17:58:00Z",
+    "endedAt": "2026-03-01T18:00:00Z",
+    "artifact": {
+      "messagesOpenAIFormatted": [
+        {
+          "role": "system",
+          "content": "You are an assistant."
+        },
+        {
+          "role": "assistant",
+          "content": "Hi, how can I help?"
+        },
+        {
+          "role": "user",
+          "content": "Book a car wash for tomorrow evening."
+        }
+      ],
+      "transcript": "Assistant: Hi, how can I help?\nUser: Book a car wash for tomorrow evening."
+    },
+    "call": {
+      "id": "call_end_001",
+      "orgId": "org_test_001",
+      "createdAt": "2026-03-01T17:57:50Z",
+      "updatedAt": "2026-03-01T18:00:00Z",
+      "startedAt": "2026-03-01T17:58:00Z",
+      "endedAt": "2026-03-01T18:00:00Z",
+      "status": "ended",
+      "type": "webCall"
+    },
+    "analysis": {
+      "summary": "Caller requested a booking and provided constraints.",
+      "structuredData": {
+        "first_name": "Peter",
+        "last_name": "England",
+        "task_type": "booking",
+        "institution_selection_method": "known",
+        "institution_name": "Mr. Wash",
+        "task_summary": "Book a full wash for BMW i3",
+        "desired_outcome": "Confirmed weekday evening slot in next two weeks"
+      }
+    }
+  }
+}

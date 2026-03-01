@@ -1,7 +1,82 @@
 require "test_helper"
 
 class HandleEndOfCallJobTest < ActiveJob::TestCase
-  # test "the truth" do
-  #   assert true
-  # end
+  setup do
+    clear_enqueued_jobs
+  end
+
+  test "persists interaction and enqueues advance when structured output is present" do
+    receipt = create_receipt("end_of_call_report_with_structured_data.json", "vapi:test:handle:structured:1")
+
+    assert_enqueued_with(job: AdvanceTaskFromInteractionJob) do
+      assert_difference("Interaction.count", 1) do
+        HandleEndOfCallJob.perform_now(receipt.id)
+      end
+    end
+
+    interaction = Interaction.find_by!(channel: "voice", external_id: "call_end_001")
+    assert_equal "ended", interaction.status
+    assert_equal "booking", interaction.structured_output["task_type"]
+    assert_equal 3, interaction.openai_messages.size
+    assert_match("assistant: Hi, how can I help?", interaction.transcript_text)
+    assert receipt.reload.processed_at.present?
+  end
+
+  test "enqueues fetch job when structured output is not present" do
+    receipt = create_receipt("end_of_call_report_without_structured_data.json", "vapi:test:handle:fetch:1")
+
+    assert_enqueued_with(job: FetchStructuredOutputJob) do
+      assert_difference("Interaction.count", 1) do
+        HandleEndOfCallJob.perform_now(receipt.id)
+      end
+    end
+
+    interaction = Interaction.find_by!(channel: "voice", external_id: "call_end_001")
+    assert_equal({}, interaction.structured_output)
+    assert_equal "ended", interaction.status
+  end
+
+  test "normalizes end-of-call status to ended when message status missing" do
+    payload = fixture_json("end_of_call_report_with_structured_data.json")
+    payload["message"].delete("status")
+    payload["message"]["call"]["status"] = "queued"
+
+    receipt = WebhookReceipt.create!(
+      provider: "vapi",
+      event_type: "end-of-call-report",
+      external_id: "call_end_001",
+      idempotency_key: "vapi:test:handle:status:1",
+      payload: payload
+    )
+
+    HandleEndOfCallJob.perform_now(receipt.id)
+
+    interaction = Interaction.find_by!(channel: "voice", external_id: "call_end_001")
+    assert_equal "ended", interaction.status
+  end
+
+  test "returns early when receipt already processed" do
+    receipt = create_receipt("end_of_call_report_with_structured_data.json", "vapi:test:handle:already:1")
+    receipt.update!(processed_at: Time.current)
+
+    assert_no_difference("Interaction.count") do
+      HandleEndOfCallJob.perform_now(receipt.id)
+    end
+  end
+
+  private
+
+  def create_receipt(file_name, idem_key)
+    WebhookReceipt.create!(
+      provider: "vapi",
+      event_type: "end-of-call-report",
+      external_id: "call_end_001",
+      idempotency_key: idem_key,
+      payload: fixture_json(file_name)
+    )
+  end
+
+  def fixture_json(name)
+    JSON.parse(File.read(Rails.root.join("test", "fixtures", "files", "vapi", name)))
+  end
 end

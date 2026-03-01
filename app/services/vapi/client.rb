@@ -17,33 +17,69 @@ module Vapi
       get_json("/call/#{call_id}")
     end
 
+    def list_resources(path)
+      get_json(path)
+    end
+
+    def get_resource(path, id)
+      get_json("#{path}/#{id}")
+    end
+
+    def create_resource(path, payload)
+      post_json(path, payload)
+    end
+
+    def update_resource(path, id, payload)
+      put_json("#{path}/#{id}", payload)
+    rescue RuntimeError => e
+      raise unless e.message.include?("status=405")
+
+      patch_json("#{path}/#{id}", payload)
+    end
+
     private
 
     attr_reader :api_key, :base_url
 
+    def put_json(path, payload)
+      execute_json_request(Net::HTTP::Put, path, payload)
+    end
+
+    def patch_json(path, payload)
+      execute_json_request(Net::HTTP::Patch, path, payload)
+    end
+
     def post_json(path, payload)
+      execute_json_request(Net::HTTP::Post, path, payload)
+    end
+
+    def get_json(path)
+      execute_request(Net::HTTP::Get, path)
+    end
+
+    def execute_json_request(http_klass, path, payload)
       raise ArgumentError, "missing VAPI_API_KEY" if api_key.blank?
 
       uri = build_uri(path)
-      request = Net::HTTP::Post.new(uri)
+      request = http_klass.new(uri)
       request["Authorization"] = "Bearer #{api_key}"
       request["Content-Type"] = "application/json"
       request.body = JSON.generate(payload)
 
-      execute_request(uri, request)
+      execute_request_raw(uri, request)
     end
 
-    def get_json(path)
+    def execute_request(http_klass, path)
       raise ArgumentError, "missing VAPI_API_KEY" if api_key.blank?
 
       uri = build_uri(path)
-      request = Net::HTTP::Get.new(uri)
+      request = http_klass.new(uri)
       request["Authorization"] = "Bearer #{api_key}"
 
-      execute_request(uri, request)
+      execute_request_raw(uri, request)
     end
 
-    def execute_request(uri, request)
+    def execute_request_raw(uri, request)
       response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https") do |http|
         http.request(request)
       end

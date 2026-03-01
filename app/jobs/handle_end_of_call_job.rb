@@ -16,8 +16,9 @@ class HandleEndOfCallJob < ApplicationJob
     started_at = parse_iso8601(call["createdAt"])
     ended_at = parse_epoch_ms(message["timestamp"]) || parse_iso8601(call["updatedAt"])
     structured_output = extract_structured_output(message, call)
+    status = extract_status(message, call)
 
-    interaction = upsert_interaction(call_id, message, call, messages, started_at, ended_at, structured_output)
+    interaction = upsert_interaction(call_id, message, call, messages, started_at, ended_at, structured_output, status)
 
     receipt.update!(processed_at: Time.current)
 
@@ -32,7 +33,7 @@ class HandleEndOfCallJob < ApplicationJob
 
   private
 
-  def upsert_interaction(call_id, message, call, messages, started_at, ended_at, structured_output)
+  def upsert_interaction(call_id, message, call, messages, started_at, ended_at, structured_output, status)
     interaction = Interaction.find_or_initialize_by(channel: "voice", external_id: call_id)
     interaction.assign_attributes(
       mode: first_present(
@@ -45,7 +46,7 @@ class HandleEndOfCallJob < ApplicationJob
         call["direction"],
         call.dig("metadata", "direction")
       ),
-      status: first_present(message["status"], call["status"]),
+      status: status,
       started_at: started_at,
       ended_at: ended_at,
       openai_messages: messages,
@@ -75,11 +76,24 @@ class HandleEndOfCallJob < ApplicationJob
   end
 
   def extract_structured_output(message, call)
-    structured = message.dig("call", "analysis", "structuredData") ||
+    structured = message.dig("analysis", "structuredData") ||
+                 message.dig("analysis", "structuredDataMulti") ||
+                 message.dig("call", "analysis", "structuredData") ||
                  message.dig("call", "analysis", "structuredDataMulti") ||
                  call.dig("analysis", "structuredData") ||
                  call.dig("analysis", "structuredDataMulti")
     structured.is_a?(Hash) ? structured : nil
+  end
+
+  def extract_status(message, call)
+    message_status = message["status"].presence
+    return message_status if message_status.present?
+
+    message_type = message["type"].to_s
+    ended_reason = first_present(message["endedReason"], message["ended_reason"])
+    return "ended" if message_type == "end-of-call-report" || ended_reason.present?
+
+    call["status"]
   end
 
   def build_transcript_text(messages)
@@ -111,7 +125,7 @@ class HandleEndOfCallJob < ApplicationJob
       message: {
         type: message["type"],
         status: message["status"],
-        ended_reason: message["endedReason"],
+        ended_reason: first_present(message["endedReason"], message["ended_reason"]),
         timestamp: message["timestamp"]
       },
       call: {

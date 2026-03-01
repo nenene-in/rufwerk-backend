@@ -2,23 +2,23 @@ module TaskPolicies
   class Completeness
     REQUIRED_FIELDS = {
       "booking" => %w[
-        first_name last_name institution_name task_summary desired_outcome
+        first_name last_name task_summary desired_outcome
         booking_service_type booking_item preferred_slots
       ],
       "contract" => %w[
-        first_name last_name institution_name task_summary desired_outcome
+        first_name last_name task_summary desired_outcome
         property_address issue_description
       ]
     }.freeze
 
     DEFAULT_REQUIRED_FIELDS = %w[
-      first_name last_name institution_name task_summary desired_outcome
+      first_name last_name task_summary desired_outcome
     ].freeze
 
     class << self
       def missing_fields(task)
         context = normalized_context(task.context)
-        required_fields_for(task.task_type).reject do |field|
+        required_fields_for(task.task_type, context:).reject do |field|
           present_value?(context[field])
         end
       end
@@ -27,8 +27,9 @@ module TaskPolicies
         missing_fields(task).empty?
       end
 
-      def required_fields_for(task_type)
-        REQUIRED_FIELDS.fetch(normalize_task_type(task_type), DEFAULT_REQUIRED_FIELDS)
+      def required_fields_for(task_type, context: {})
+        base_fields = REQUIRED_FIELDS.fetch(normalize_task_type(task_type), DEFAULT_REQUIRED_FIELDS)
+        (base_fields + %w[institution_selection_method] + institution_fields_for(context)).uniq
       end
 
       private
@@ -46,6 +47,23 @@ module TaskPolicies
         end
 
         normalized
+      end
+
+      # Derives institution requirements from intake mode.
+      # TODO(hackathon): implement recommendation flow so
+      # "recommendation_needed" can progress with only search criteria.
+      # For now, both modes require a concrete institution + contact.
+      def institution_fields_for(context)
+        selection_method = context["institution_selection_method"].to_s
+
+        case selection_method
+        when "known"
+          %w[institution_name institution_contact]
+        when "recommendation_needed"
+          %w[institution_name institution_contact]
+        else
+          []
+        end
       end
 
       def alias_pairs

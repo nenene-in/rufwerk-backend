@@ -3,39 +3,27 @@ class Webhooks::VapiController < ActionController::API
 
   def create
     payload = parse_payload
-
     event_type = payload.dig("message", "type") || payload["type"] || "unknown"
-
-    message = payload["message"].is_a?(Hash) ? payload["message"] : payload
-
-    call_id = message.dig("call", "id") || message["callId"]
-
-    # If Vapi ever provides a stable event id, prefer it.
-    event_id = message["id"] || payload["id"]
-
-    idempotency_key = if event_id.present?
-      "vapi:#{event_id}"
-    else
-      # Fallback: stable for exact retries of the same delivery
-      digest = Digest::SHA256.hexdigest(raw)
-      "vapi:#{call_id}:#{event_type}:#{digest}"
-    end
+    external_id = payload.dig("message", "call", "id") || payload.dig("call", "id") || payload["callId"]
+    idempotency_key = compute_idempotency_key(payload, event_type, external_id)
 
     Rails.logger.info(
-      "[vapi_webhook] request_id=#{request.request_id} event_type=#{event_type} call_id=#{call_id} idem=#{idempotency_key}"
+      "[vapi_webhook] request_id=#{request.request_id} event_type=#{event_type} external_id=#{external_id} idem=#{idempotency_key}"
     )
 
     begin
-      WebhookReceipt.create!(
+      webhook_receipt = WebhookReceipt.create!(
         provider: "vapi",
         event_type: event_type,
-        external_id: call_id,
+        external_id: external_id,
         idempotency_key: idempotency_key,
-        payload: (message.presence if store_payload?(event_type)) || {}
+        payload: payload
       )
+
+      ProcessVapiWebhookJob.perform_later(webhook_receipt.id)
     rescue ActiveRecord::RecordNotUnique
       # Duplicate delivery: ignore, but return 200 so Vapi stops retrying.
-      render json: { received: true, deduped: true }, status: :ok
+      render json: { received: true }, status: :ok
       return
     end
 
@@ -47,16 +35,19 @@ class Webhooks::VapiController < ActionController::API
   private
 
   def parse_payload
-    raw_body = request.raw_post
+    raw_body = request.raw_post.to_s
     return {} if raw_body.blank?
 
     JSON.parse(raw_body)
   end
 
-  # Keep it simple for hackathon: store only useful events to avoid DB bloat.
-  # You can change this to an allowlist once you confirm the exact event types you care about.
-  def store_payload?(event_type)
-    event_type.to_s == "end-of-call-report"
+  def compute_idempotency_key(payload, event_type, external_id)
+    header_key = request.headers["X-Vapi-Idempotency-Key"] || request.headers["x-vapi-idempotency-key"]
+    return "vapi:#{header_key}" if header_key.present?
+
+    timestamp = payload.dig("message", "timestamp").presence || request.request_id
+    ext = external_id.presence || "none"
+    "vapi:#{event_type}:#{ext}:#{timestamp}"
   end
 
   def verify_vapi_request!

@@ -2,45 +2,50 @@
 
 Rufwerk is a Rails backend for a voice-agent workflow built on Vapi webhooks.
 
-At a high level, it:
+At a glance:
 1. receives Vapi webhook events,
 2. persists call artifacts as interactions,
 3. advances a task state machine,
 4. starts outbound negotiation calls,
 5. calls the user back when updates or decisions are needed.
 
-## About the Project
+## Submission Video (Placeholder)
 
-Rufwerk is designed to act as a reliable orchestration layer between conversational AI calls and business workflows.
-The project focuses on making voice interactions operationally usable, not just conversationally correct.
+- Recorded presentation + demo (placeholder link): `TBD`
 
-In practice, that means:
-- every webhook event is made idempotent and traceable,
-- call artifacts are normalized into durable records,
-- task progress is explicit through a state machine,
-- fallback paths exist when providers return partial or delayed data,
-- user communication is closed-loop (we call back when action or status is needed).
+## Product Context
 
-### What Problem It Solves
+Rufwerk's product thesis is simple: many everyday and critical tasks in Germany are still phone-dependent, and for non-native speakers that creates avoidable stress, delay, and failure.
 
-Most voice-agent demos stop at transcript quality. Real operations need more:
-- deterministic progression from call outcomes to workflow states,
-- resilience to duplicated webhooks and changing payload shapes,
-- the ability to continue the loop after outbound negotiation (informing or asking the user).
+Positioning:
+- "No app. No German. No problem."
+- The phone is the user interface.
+- The service closes the loop: user briefing -> institution call -> user callback.
 
-Rufwerk addresses this by combining Vapi call handling with task orchestration primitives that are testable and provider-aware.
+Primary job-to-be-done:
+- Functional: complete a real phone-based task.
+- Emotional: remove the dread of stressful phone calls, whether routine or high-stakes.
+- Operational: ensure the task actually reaches a final state (not just a transcript).
 
-### Design Principles
+## Repo Scope
+
+This repository is the backend orchestration layer for the hackathon implementation.
+It does not try to represent the full long-term product surface (accounts, billing, full recommendation engine, etc.).
+
+What this repo currently covers:
+- webhook ingestion + idempotency,
+- call artifact persistence,
+- state-machine-driven task progression,
+- outbound negotiation trigger,
+- callback loop to user when required.
+
+## Engineering Approach
 
 - Thin jobs with clear responsibilities.
 - Defensive payload parsing with explicit fallback order.
 - ID-based job boundaries and idempotent persistence.
 - Config-driven provider integration (`Vapi::Settings` + `config/vapi.yml`).
 - Explicitly documented hackathon tradeoffs via TODO comments.
-
-## Submission Video (Placeholder)
-
-- Recorded presentation + demo (placeholder link): `TBD`
 
 ## Quick Start (Hackathon)
 

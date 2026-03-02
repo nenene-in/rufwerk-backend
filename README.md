@@ -117,7 +117,7 @@ INTAKE → NEGOTIATING → DONE
 
 **DONE**: Task resolved. Subtypes: `success`, `partial`, `cancelled_by_user`, `no_action_needed`.
 
-**FAILED**: No viable path forward. Subtypes: `consent_refused`, `institution_unreachable`, `institution_closed`, `task_impossible`, `user_abandoned`.
+**FAILED**: No viable path forward. Subtypes: `consent_refused`, `institution_closed`, `task_impossible`, `user_abandoned`.
 
 This architecture anticipates the real-world messiness of German institutions. A naively built system would succeed on the happy path and break silently on everything else.
 
@@ -288,20 +288,32 @@ This is not post-hackathon ideation. This is the specific test that tells us whe
 ## Repository Structure
 
 ```
-rufwerk-backend/
+rufwerk-web/
 ├── app/
-│   ├── controllers/webhooks/     # Vapi webhook ingestion
+│   ├── controllers/webhooks/vapi_controller.rb
 │   ├── models/
-│   │   ├── task.rb               # 5-state machine
-│   │   ├── interaction.rb        # Call transcripts and structured output
-│   │   └── webhook_receipt.rb    # Idempotent webhook log
-│   └── jobs/
-│       ├── process_vapi_webhook_job.rb
-│       └── handle_end_of_call_job.rb
+│   │   ├── task.rb
+│   │   ├── interaction.rb
+│   │   └── webhook_receipt.rb
+│   ├── jobs/
+│   │   ├── process_vapi_webhook_job.rb
+│   │   ├── handle_end_of_call_job.rb
+│   │   ├── fetch_structured_output_job.rb
+│   │   ├── advance_task_from_interaction_job.rb
+│   │   ├── start_negotiation_call_job.rb
+│   │   └── start_user_callback_job.rb
+│   └── services/
+│       ├── vapi/client.rb
+│       ├── vapi/settings.rb
+│       └── task_policies/completeness.rb
 ├── docs/
-│   ├── rufwerk_spec.md           # Full state machine specification
+│   ├── rufwerk_spec.md
 │   └── structured-outputs-migration.md
-└── config/routes.rb
+├── config/
+│   ├── routes.rb
+│   └── vapi.yml
+└── db/
+    └── schema.rb
 ```
 
 ---
@@ -313,11 +325,13 @@ rufwerk-backend/
 bundle install
 
 # Database
-bin/rails db:create db:migrate
+bin/rails db:prepare
 
-# Environment
-cp .env.example .env
-# Set: VAPI_WEBHOOK_SECRET, DATABASE_URL
+# Environment (minimum)
+export VAPI_API_KEY=...
+export VAPI_NEGOTIATOR_ASSISTANT_ID=...
+export VAPI_CALLBACK_ASSISTANT_ID=...
+# Optional: VAPI_WEBHOOK_SECRET, VAPI_PHONE_NUMBER_ID
 
 # Server
 bin/rails server
@@ -327,5 +341,5 @@ POST /webhooks/vapi
 ```
 
 Required environment variables: `VAPI_WEBHOOK_SECRET`, `DATABASE_URL`.
-
-For a full demo, you will also need Vapi, Mistral, Deepgram, and ElevenLabs API keys configured in your Vapi agent settings.
+Required for Vapi call creation: `VAPI_API_KEY`, `VAPI_NEGOTIATOR_ASSISTANT_ID`, `VAPI_CALLBACK_ASSISTANT_ID`.
+Optional: `VAPI_WEBHOOK_SECRET`, `VAPI_PHONE_NUMBER_ID`.

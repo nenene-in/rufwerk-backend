@@ -2,7 +2,7 @@
 
 > **Call in English. Germany picks up.**
 
-Rufwerk is an AI phone agent that handles German phone calls end-to-end on your behalf. You brief it in English. It calls the institution in German. You get the result in English. You never speak German. You never touch the phone.
+Rufwerk is an AI phone agent that handles German phone calls end-to-end on your behalf. You brief it in English. It calls the institution in German. You get the result in English — without the stress of navigating a high-stakes phone call in a language you're still learning.
 
 Built at the **Mistral AI Worldwide Hackathon 2026** — February 28 – March 1.
 
@@ -48,7 +48,7 @@ We went the other direction.
 
 The interface already exists - a phone call. It has been in your pocket for more than two decades. The institutions you need to reach are already answering it.
 
-No download. No account. No onboarding. No German required.
+No download. No account. No onboarding. No fluent German needed to get things done.
 
 We didn't build a new interface. We made the existing one work for everyone.
 
